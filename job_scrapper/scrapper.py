@@ -1,3 +1,4 @@
+import time
 from urllib.parse import urlencode
 
 import requests
@@ -12,6 +13,8 @@ config = load_config()
 base_url = config["scraper"]["base_url"]
 location = config["scraper"]["location"]
 job_description = config["scraper"]["job_description"]
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
 
 CSV_HEADERS = [
     "Title job", "Employer", "Link profile employer", "Location",
@@ -35,7 +38,7 @@ def scrape_jobs() -> list[dict] | None:
         encoded_params = urlencode(params)
         url = f"{base_url}?{encoded_params}"
 
-        response = requests.get(url)
+        response = requests.get(url, headers=HEADERS)
 
         # Verificar si la solicitud fue exitosa
         if response.status_code != 200:
@@ -56,6 +59,7 @@ def scrape_jobs() -> list[dict] | None:
                 job_location  = tree.xpath(xpath_item + "/div[2]/div/span")[0].text.strip().replace('"', '')
                 how_long_ago = tree.xpath(xpath_item + "/div[2]/div/time")[0].text.strip()
                 link_job = tree.xpath(xpath_item + "/a/@href")[0]
+                time.sleep(1)  # evitar 429
                 description_offer = get_description_offer(link_job)
                 data.append([title_job, employer, profile_employer, job_location , how_long_ago, description_offer[0],
                              description_offer[1], description_offer[2], link_job])
@@ -77,7 +81,7 @@ def get_description_offer(link: str) -> list[str]:
     3. Descripción completa del trabajo (sin cortes)
     """
     try:
-        tree = html.fromstring(requests.get(link).content)
+        tree = html.fromstring(requests.get(link, headers=HEADERS).content.decode('utf-8'))
 
         # XPath de los 3 datos a extraer
         xpath_recruiter_name = "//*[@id='main-content']/section[1]/div/div/section[1]/div/div[1]/div/a/span/text()"
@@ -90,12 +94,14 @@ def get_description_offer(link: str) -> list[str]:
         job_description_node = tree.xpath(xpath_job_description)
 
         # Obtener todo el contenido del nodo (incluyendo texto dentro de etiquetas <br>, <strong>, etc.)
-        job_description = (job_description_node[0]
-                           .xpath("string(.)")
-                           .strip()
-                           .encode('latin1')
-                           .decode('utf-8')
-                           ) if job_description_node else ""
+        job_description = ""
+        if job_description_node:
+            # <br> -> \n; cada <p>/<li> termina en \n
+            for br in job_description_node[0].iter("br"):
+                br.tail = "\n" + (br.tail or "")
+            for el in job_description_node[0].iter("p", "li"):
+                el.tail = "\n" + (el.tail or "")
+            job_description = job_description_node[0].text_content().strip()
 
         return [
             recruiter_name[0].strip() if recruiter_name else "",
