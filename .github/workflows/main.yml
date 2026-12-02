@@ -32,6 +32,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
+          API_KEY: ${{ secrets.API_KEY }}
+          API_URL: ${{ secrets.API_URL }}
         run: python main.py
 
       - name: Obtener el resultado csv más reciente
@@ -40,18 +42,18 @@ jobs:
           csv_file=$(find results -type f -name "*.csv" -printf "%T@ %p\n" | sort -nr | head -1 | cut -d' ' -f2-)
           echo "csv_file=$csv_file" >> $GITHUB_OUTPUT
 
-      - name: Enviar correo
-        uses: dawidd6/action-send-mail@v3
-        with:
-          server_address: smtp.gmail.com
-          server_port: 587
-          username: ${{ secrets.MAIL }}
-          password: ${{ secrets.PASS }}
-          subject: "Github Actions - Ofertas de Trabajo Filtradas"
-          html_body: file://results/email_body.html
-          attachments: ${{ steps.get-latest.outputs.csv_file }}
-          from: "GitHub Actions <${{ secrets.MAIL }}>"
-          to: ${{ secrets.MAIL }}
+      # - name: Enviar correo
+      #   uses: dawidd6/action-send-mail@v3
+      #   with:
+      #     server_address: smtp.gmail.com
+      #     server_port: 587
+      #     username: ${{ secrets.MAIL }}
+      #     password: ${{ secrets.PASS }}
+      #     subject: "Github Actions - Ofertas de Trabajo Filtradas"
+      #     html_body: file://results/email_body.html
+      #     attachments: ${{ steps.get-latest.outputs.csv_file }}
+      #     from: "GitHub Actions <${{ secrets.MAIL }}>"
+      #     to: ${{ secrets.MAIL }}
 
       - name: Hacer commit y push de archivos generados
         run: |
