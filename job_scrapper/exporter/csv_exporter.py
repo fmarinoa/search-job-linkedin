@@ -23,7 +23,7 @@ def save_results_csv(results: list[list], folder_path: Path) -> None:
     csv_path = folder_path / f"offers_{timestamp}.csv"
 
     headers, *data = results
-    df = pd.DataFrame(data, columns=headers)
+    df = pd.DataFrame(data, columns=headers).replace(r"\s*\n\s*", " ", regex=True)  # CSV: una línea por registro
     df.to_csv(csv_path, index=False, encoding="utf-8")
     logger.info(f"✅ CSV guardado en {csv_path}")
 

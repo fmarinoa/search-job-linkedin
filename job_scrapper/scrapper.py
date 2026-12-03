@@ -45,7 +45,7 @@ def scrape_jobs() -> list[dict] | None:
             logger.error(f"❌ Error {response.status_code}: No se pudo acceder a la página")
             return
 
-        tree = html.fromstring(response.content)
+        tree = html.fromstring(response.content.decode('utf-8'))
 
         xpath_base = "//*[@id='main-content']/section[2]/ul/li"
 
@@ -96,10 +96,8 @@ def get_description_offer(link: str) -> list[str]:
         # Obtener todo el contenido del nodo (incluyendo texto dentro de etiquetas <br>, <strong>, etc.)
         job_description = ""
         if job_description_node:
-            # <br> -> \n; cada <p>/<li> termina en \n
-            for br in job_description_node[0].iter("br"):
-                br.tail = "\n" + (br.tail or "")
-            for el in job_description_node[0].iter("p", "li"):
+            # <br>/<p>/<li> -> \n (se conservan para JSON/API; el CSV los aplana)
+            for el in job_description_node[0].iter("br", "p", "li"):
                 el.tail = "\n" + (el.tail or "")
             job_description = job_description_node[0].text_content().strip()
 
