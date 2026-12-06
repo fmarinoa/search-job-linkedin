@@ -61,4 +61,4 @@ jobs:
           git config user.email ${{ secrets.MAIL }}
           git add results
           git diff --quiet && git diff --staged --quiet || git commit -m "[bot] Update results folder with latest info"
-          git push origin main
+          git push origin HEAD

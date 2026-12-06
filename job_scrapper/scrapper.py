@@ -1,7 +1,8 @@
+import random
 import time
 from urllib.parse import urlencode
 
-import requests
+from curl_cffi import requests
 from lxml import html
 
 from job_scrapper.utils.config import load_config
@@ -14,7 +15,24 @@ base_url = config["scraper"]["base_url"]
 location = config["scraper"]["location"]
 job_description = config["scraper"]["job_description"]
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
+MAX_RETRIES = 3
+MAX_WAIT = 60  # segundos, tope para no colgar el job
+
+
+def fetch(url: str) -> requests.Response:
+    """GET imitando Chrome (TLS + headers). Reintenta ante 429 con backoff exponencial o Retry-After."""
+    for attempt in range(MAX_RETRIES + 1):
+        response = requests.get(url, impersonate="chrome")
+        if response.status_code != 429:
+            return response
+        if attempt == MAX_RETRIES:
+            logger.error(f"429 persistente en {url} | {MAX_RETRIES} reintentos agotados")
+            return response
+        retry_after = response.headers.get("Retry-After", "")
+        wait = min(int(retry_after) if retry_after.isdigit() else 15 * 2 ** attempt, MAX_WAIT)
+        logger.warning(f"429 en {url} | reintento {attempt + 1}/{MAX_RETRIES} en {wait}s")
+        time.sleep(wait)
+
 
 CSV_HEADERS = [
     "Title job", "Employer", "Link profile employer", "Location",
@@ -38,7 +56,7 @@ def scrape_jobs() -> list[dict] | None:
         encoded_params = urlencode(params)
         url = f"{base_url}?{encoded_params}"
 
-        response = requests.get(url, headers=HEADERS)
+        response = fetch(url)
 
         # Verificar si la solicitud fue exitosa
         if response.status_code != 200:
@@ -59,7 +77,7 @@ def scrape_jobs() -> list[dict] | None:
                 job_location  = tree.xpath(xpath_item + "/div[2]/div/span")[0].text.strip().replace('"', '')
                 how_long_ago = tree.xpath(xpath_item + "/div[2]/div/time")[0].text.strip()
                 link_job = tree.xpath(xpath_item + "/a/@href")[0]
-                time.sleep(1)  # evitar 429
+                time.sleep(random.uniform(2, 3))  # evitar 429, jitter para no ser periódico
                 description_offer = get_description_offer(link_job)
                 data.append([title_job, employer, profile_employer, job_location , how_long_ago, description_offer[0],
                              description_offer[1], description_offer[2], link_job])
@@ -81,7 +99,7 @@ def get_description_offer(link: str) -> list[str]:
     3. Descripción completa del trabajo (sin cortes)
     """
     try:
-        tree = html.fromstring(requests.get(link, headers=HEADERS).content.decode('utf-8'))
+        tree = html.fromstring(fetch(link).content.decode('utf-8'))
 
         # XPath de los 3 datos a extraer
         xpath_recruiter_name = "//*[@id='main-content']/section[1]/div/div/section[1]/div/div[1]/div/a/span/text()"
